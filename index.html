@@ -87,6 +87,9 @@ h2{font-size:18px;margin:0;font-weight:640}
 .t-fc .chip{font-size:20px;padding:3px 12px}
 .delta-up{color:var(--high-ink)}.delta-down{color:var(--low-ink)}
 /* tables */
+.half td,.half th{padding:6px 8px;font-size:12.5px}
+.half tr.curm td{background:var(--row-hover)}
+.half td .small{display:block}
 .tbl-wrap{overflow:auto;max-width:100%;border:1px solid var(--border);border-radius:10px;background:var(--card)}
 /* удобные полосы прокрутки: толще, контрастнее, с подсветкой при наведении */
 .tbl-wrap,.hbar{scrollbar-width:auto;scrollbar-color:var(--axis) var(--region-row)}
@@ -466,7 +469,8 @@ function sheetToVol(rows){
 function buildModel(tg,vol,date,fallback){
   const periods=new Set(); (tg||[]).forEach(r=>periods.add(r[0])); (vol||[]).forEach(r=>periods.add(r[0]));
   const cur=Math.max(...periods); const m3=[prevP(prevP(prevP(cur))),prevP(prevP(cur)),prevP(cur)];
-  const want=new Set([...m3,cur]); const E=new Map();
+  const m6=[prevP(prevP(m3[0])),prevP(m3[0]),...m3,cur];
+  const want=new Set(m6); const E=new Map();
   const get=(L)=>{L=String(L).trim().toUpperCase(); let e=E.get(L); if(!e){e={L,fio:'',reg:null,chan:null,fil:'',np:'',m:{}}; E.set(L,e);} return e;};
   const slot=(e,p)=>e.m[p]||(e.m[p]=[null,null,null,null,null,null,null,null]);
   const add=(a,i,v)=>{a[i]=(a[i]||0)+v;};
@@ -478,16 +482,23 @@ function buildModel(tg,vol,date,fallback){
     const e=get(L); const a=slot(e,p); add(a,2,sp); add(a,3,sf); add(a,4,fp); add(a,5,ff); add(a,6,tp); add(a,7,tf);
     if(fio&&String(fio).length>e.fio.length) e.fio=String(fio).trim();
     if(p===cur){ e.reg=String(reg).trim(); e.chan=String(ch).trim(); if(fil) e.fil=String(fil).trim(); if(np) e.np=String(np).trim(); } }
-  if(fallback){ const fb=new Map(fallback.emps.map(e=>[e.L,e])); const idx=!tg?[0,1]:!vol?[2,3,4,5,6,7]:[];
-    if(idx.length){ for(const e of E.values()){ const o=fb.get(e.L); if(!o) continue; if(!e.np&&o.np) e.np=o.np;
-      for(const p of want){ if(!o.m[p]) continue; const a=slot(e,p); idx.forEach(i=>{a[i]=o.m[p][i];}); } } } }
+  // месяцы, которых нет в новых файлах (или файла нет совсем), берём из прежних данных
+  if(fallback){ const fb=new Map(fallback.emps.map(e=>[e.L,e]));
+    const tgP=new Set((tg||[]).map(r=>r[0])), volP=new Set((vol||[]).map(r=>r[0]));
+    for(const e of E.values()){ const o=fb.get(e.L); if(!o) continue; if(!e.np&&o.np) e.np=o.np;
+      for(const p of want){ if(!o.m[p]) continue; const idx=[...(tgP.has(p)?[]:[0,1]),...(volP.has(p)?[]:[2,3,4,5,6,7])]; if(!idx.length) continue;
+        const a=slot(e,p); idx.forEach(i=>{ if(o.m[p][i]!=null) a[i]=o.m[p][i]; }); } } }
   const emps=[...E.values()].filter(e=>e.reg&&e.m[cur]);
-  return {date,cur,m3,emps};
+  return {date,cur,m3,m6,emps};
 }
 
 /* derived numbers. Прогноз с учётом 3 мес.: факт + план × доля оставшихся дней × среднее выполнение за 3 мес. */
 function enrich(model){
   const share=elapsedShare(model.date,model.cur); model.share=share;
+  if(!model.m6){ const a=model.m3[0]; model.m6=[prevP(prevP(a)),prevP(a),...model.m3,model.cur]; }
+  // история (июнь–июль из первых выгрузок) — только там, где месяца ещё нет
+  if(S.hist&&S.hist.m) for(const e of model.emps){ const h=S.hist.m[e.L]; if(!h) continue;
+    for(const p of model.m6) if(!e.m[p]&&h[p]) e.m[p]=h[p].slice(); }
   // только сотрудники текущего месяца, у которых есть план хотя бы по одному показателю
   model.emps=model.emps.filter(e=>{const c=e.m[model.cur]; return c&&[0,2,4,6].some(k=>c[k]>0);});
   // ОДТ (филиал) и город / населённый пункт: разные написания одного названия сводятся к одному
@@ -1083,6 +1094,14 @@ function renderCard(){
       x.mon.map(mm=>`<td class="sep" title="план ${fmt(mm.plan)}, факт ${fmt(mm.fact)}">${pct(mm.pc)}</td>`).join('')+
       `<td class="cell-${bucketOf(x.avg)}"><b>${pct(x.avg)}</b></td><td class="sep">${x.plan>0?fmt(x.plan):'нет плана'}</td><td><b>${x.plan>0?fmt(x.fact):'—'}</b></td><td>${pct(x.pc)}</td>`+
       `<td class="sep fc cell-${bucketOf(x.fc3)}">${pct(x.fc3)}${x.fcFact!=null?`<span class="small">≈ ${fmt(x.fcFact)}</span>`:''}</td><td>${pct(x.fcPace)}</td></tr>`).join('')+`</tbody></table></div>`;
+  const M6=(m.m6||[]).filter(p=>p<=m.cur);
+  const half=`<div class="tbl-wrap"><table class="half"><thead><tr><th class="l" rowspan="2">Месяц</th>${IND.map(ind=>`<th class="sep" colspan="3"><span class="swatch" style="background:${ind.color};margin-right:5px"></span>${ind.name}</th>`).join('')}</tr>
+    <tr>${IND.map(()=>'<th class="sep">План</th><th>Факт</th><th>%</th>').join('')}</tr></thead><tbody>`+
+    M6.slice().reverse().map(p=>{ const a=e.m[p]; const curM=p===m.cur;
+      return `<tr${curM?' class="curm"':''}><td class="l">${pShort(p)} ${Math.floor(p/100)}${curM?`<span class="small">на ${dShort(m.date)}</span>`:''}</td>`+IND.map((_,i)=>{
+        if(!a||!(a[2*i]>0)) return `<td class="sep muted">${a&&a[2*i+1]>0?'—':'—'}</td><td class="muted">${a&&a[2*i+1]>0?fmt(a[2*i+1]):'—'}</td><td class="muted">нет плана</td>`;
+        const pc=(a[2*i+1]||0)/a[2*i]; return `<td class="sep">${fmt(a[2*i])}</td><td><b>${fmt(a[2*i+1]||0)}</b></td><td class="cell-${bucketOf(pc)}"><b>${pct(pc)}</b></td>`; }).join('')+'</tr>'; }).join('')+
+    `</tbody></table></div><p class="small muted" style="margin-top:6px">Цвет % — ниже 80% / 80–100% / 100% и выше. Текущий месяц — на дату выгрузки, без прогноза.</p>`;
   const snaps=curSnaps().filter(inMonth);
   const ser=IND.map((_,i)=>{ const pts=[]; for(const s of snaps){ const a=s.v[e.L]; if(a&&a[2*i]>0&&a[2*i+1]!=null) pts.push({date:s.date,day:snapDay(s),plan:a[2*i],fact:a[2*i+1],pc:a[2*i+1]/a[2*i]}); }
     return {i,pts,proj:e.ind[i].fc3}; }).filter(s=>s.pts.length);
@@ -1096,6 +1115,7 @@ function renderCard(){
     <div class="dr-sec"><div class="chips">${chips}</div></div>
     <div class="dr-sec" id="cmSec"><h3>Комментарий</h3>${cmForm(e.L,true)}<div id="cmHist">${cmHistory(e.L)}</div></div>
     <div class="dr-sec"><h3>Выполнение по месяцам и прогноз</h3>${tbl}</div>
+    <div class="dr-sec"><h3>Полгода: план / факт / %</h3>${half}</div>
     <div class="dr-sec"><h3>Динамика ${MONTHS_GEN[m.cur%100-1]} по выгрузкам</h3><div class="legend" style="margin-bottom:6px">${chartLegend()}</div>
       ${ser.length?lineChart(ser,{W:820,H:260,compact:true}):'<p class="muted">Нет данных по выгрузкам.</p>'}${dates.length?ft:''}</div>`;
 }
@@ -1328,8 +1348,9 @@ function saveLocal(model,snap,isNewest){
 }
 function loadLocal(){
   try{ const st=JSON.parse(localStorage.getItem(LS_KEY)||'null'); if(!st) return false;
-    for(const x of Object.values(st.snaps||{})) S.snaps.set(x.date,x);
-    if(st.meta&&st.rows&&st.meta.date>S.model.date){ /* своя загрузка в браузере — только если она новее опубликованной */ S.model=enrich({date:st.meta.date,cur:st.meta.cur,m3:st.meta.m3,emps:st.rows}); S.source='загрузка '+dFmt(st.meta.date)+' (сохранена в этом браузере)'; S.upd={at:st.savedAt?new Date(st.savedAt):null,how:'browser'}; }
+    const pubDates=new Set(S.snaps.keys()); const newer=!!(st.meta&&st.rows&&st.meta.date>S.model.date);
+    for(const x of Object.values(st.snaps||{})){ if(pubDates.has(x.date)) continue; if(!newer&&x.date>=S.model.date) continue; S.snaps.set(x.date,x); }
+    if(newer){ /* своя загрузка в браузере — только если она новее опубликованной */ S.model=enrich({date:st.meta.date,cur:st.meta.cur,m3:st.meta.m3,emps:st.rows}); S.source='загрузка '+dFmt(st.meta.date)+' (сохранена в этом браузере)'; S.upd={at:st.savedAt?new Date(st.savedAt):null,how:'browser'}; }
     return true; }catch(e){ return false; }
 }
 async function loadFromDb(){
@@ -1391,6 +1412,7 @@ async function checkNewData(){
   try{
     const res=await fetch('data.json',{cache:'no-cache'});   // браузер сверяет файл с сервером: не изменился — берёт из кэша
     const txt=await res.text(); const base=JSON.parse(txt); S.dataSig=dataSig(base,txt);
+    try{ const hr=await fetch('history.json',{cache:'no-cache'}); if(hr.ok) S.hist=await hr.json(); }catch(_){ S.hist=null; }
     const lm=res.headers.get('Last-Modified'); S.upd={at:lm?new Date(lm):null,how:null};
     loadPublishInfo();
     const model=enrich(buildModel(base.tg,base.vol,base.exportDate,null)); S.model=model; S.base=model; S.source='файлы от '+dFmt(base.exportDate);
