@@ -1108,9 +1108,11 @@ function renderCard(){
   const dates=[...new Set(ser.flatMap(s=>s.pts.map(p=>p.date)))].sort();
   let ft=`<div class="tbl-wrap" style="margin-top:10px"><table><thead><tr><th class="l">Выгрузка</th>${IND.map(ind=>`<th class="sep">${ind.name}</th>`).join('')}</tr></thead><tbody>`;
   for(const d of dates){ ft+=`<tr><td class="l">${dFmt(d)}</td>`+IND.map((_,i)=>{ const s=ser.find(x=>x.i===i); if(!s) return '<td class="sep muted">—</td>'; const kk=s.pts.findIndex(p=>p.date===d); if(kk<0) return '<td class="sep muted">—</td>';
-      const p=s.pts[kk]; const inc=kk>0?p.fact-s.pts[kk-1].fact:null;
-      return `<td class="sep"><b>${fmt(p.fact)}</b> <span class="muted">${pct(p.pc)}</span>${inc!=null?`<span class="small ${inc>0?'delta-up':''}">${inc>0?'+':''}${fmt(inc)} с ${dShort(s.pts[kk-1].date)}</span>`:''}</td>`; }).join('')+`</tr>`; }
+      const p=s.pts[kk]; const inc=kk>0?p.fact-s.pts[kk-1].fact:p.fact;   // первая выгрузка месяца — прирост от нуля с 1-го числа
+      const since=kk>0?dShort(s.pts[kk-1].date):dShort(firstOf(m.cur));
+      return `<td class="sep"><b>${fmt(p.fact)}</b> <span class="muted">${pct(p.pc)}</span>${inc!=null?`<span class="small ${inc>0?'delta-up':''}">${inc>0?'+':''}${fmt(inc)} с ${since}</span>`:''}</td>`; }).join('')+`</tr>`; }
   ft+='</tbody></table></div>';
+  if(dates.length&&dates[0]>addDays(firstOf(m.cur),1)) ft+=`<p class="small muted" style="margin-top:6px">Ежедневные выгрузки ведутся с ${dShort(dates[0])}: в первой из них — продажи с 1-го числа по ${dShort(addDays(dates[0],-1))} одной суммой. Qlik отдаёт только накопленный факт за месяц, поэтому разбить эти дни задним числом нельзя.</p>`;
   $('drBody').innerHTML=`
     <div class="dr-sec"><div class="chips">${chips}</div></div>
     <div class="dr-sec" id="cmSec"><h3>Комментарий</h3>${cmForm(e.L,true)}<div id="cmHist">${cmHistory(e.L)}</div></div>
