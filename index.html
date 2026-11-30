@@ -88,6 +88,20 @@ h2{font-size:18px;margin:0;font-weight:640}
 .delta-up{color:var(--high-ink)}.delta-down{color:var(--low-ink)}
 /* tables */
 .tbl-wrap{overflow:auto;max-width:100%;border:1px solid var(--border);border-radius:10px;background:var(--card)}
+/* удобные полосы прокрутки: толще, контрастнее, с подсветкой при наведении */
+.tbl-wrap,.hbar{scrollbar-width:auto;scrollbar-color:var(--axis) var(--region-row)}
+.tbl-wrap::-webkit-scrollbar,.hbar::-webkit-scrollbar{width:14px;height:14px}
+.tbl-wrap::-webkit-scrollbar-track,.hbar::-webkit-scrollbar-track{background:var(--region-row);border-radius:8px}
+.tbl-wrap::-webkit-scrollbar-thumb,.hbar::-webkit-scrollbar-thumb{background:var(--axis);border-radius:8px;border:3px solid var(--region-row);min-width:60px;min-height:60px}
+.tbl-wrap::-webkit-scrollbar-thumb:hover,.hbar::-webkit-scrollbar-thumb:hover{background:var(--ink2)}
+.tbl-wrap::-webkit-scrollbar-thumb:active,.hbar::-webkit-scrollbar-thumb:active{background:var(--accent)}
+.tbl-wrap::-webkit-scrollbar-corner{background:transparent}
+/* верхняя горизонтальная полоса — двигает таблицу, не нужно листать вниз */
+.hnav{display:flex;align-items:center;gap:6px;margin:0 0 6px;position:sticky;top:var(--topH,0px);z-index:15;background:var(--card);padding:4px 0}
+.hnav[hidden]{display:none}
+.hnav button{flex:none;padding:2px 10px;font-size:15px;line-height:1.4}
+.hbar{flex:1;overflow-x:auto;overflow-y:hidden;height:16px;border-radius:8px}
+.hbar>div{height:1px}
 table{border-collapse:separate;border-spacing:0;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
 th,td{padding:7px 10px;border-bottom:1px solid var(--grid);text-align:right;white-space:nowrap;vertical-align:top}
 th{position:sticky;top:0;background:var(--card);z-index:3;font-weight:620;color:var(--ink2);font-size:12.5px;vertical-align:bottom}
@@ -297,6 +311,7 @@ textarea.cmi{resize:none;line-height:1.35;overflow:hidden;white-space:pre-wrap}
       <div class="card-head">
         <div><h2>Регион → канал продаж</h2><p class="note" id="rcNote"></p></div>
       </div>
+      <div class="hnav" data-for="rcTable" hidden><button type="button" data-dx="-1" title="Влево" aria-label="Прокрутить влево">◀</button><div class="hbar"><div></div></div><button type="button" data-dx="1" title="Вправо" aria-label="Прокрутить вправо">▶</button></div>
       <div class="tbl-wrap" style="max-height:70vh"><table id="rcTable"></table></div>
     </div>
 
@@ -324,6 +339,7 @@ textarea.cmi{resize:none;line-height:1.35;overflow:hidden;white-space:pre-wrap}
           <div class="ms" id="msInd"><button type="button" class="ms-btn" aria-haspopup="listbox"></button><div class="ms-pop" role="listbox" aria-multiselectable="true"></div></div>
           <span class="pctbox"><div class="ms" id="msPct"><button type="button" class="ms-btn" aria-haspopup="listbox"></button><div class="ms-pop" role="listbox" aria-multiselectable="true"></div></div><select id="fPctInd" aria-label="По какому показателю"></select></span>
           <div class="seg" id="focusSeg" title="Какие показатели показать в таблице"></div>
+          <div class="seg" id="colsSeg" title="Показывать ли столбцы фактов по дням"><button data-c="dyn">Динамика 3 дня</button><button data-c="plain">План / факт / %</button></div>
         </div>
         <div class="controls">
           <span class="cnt-line" id="empCount"></span>
@@ -332,7 +348,8 @@ textarea.cmi{resize:none;line-height:1.35;overflow:hidden;white-space:pre-wrap}
         </div>
       </div>
       <p class="note" id="empNote" style="margin:0 0 10px"></p>
-      <div class="tbl-wrap" style="max-height:calc(100vh - 250px)"><table id="empTable"></table></div>
+      <div class="hnav" data-for="empTable" hidden><button type="button" data-dx="-1" title="Влево" aria-label="Прокрутить влево">◀</button><div class="hbar"><div></div></div><button type="button" data-dx="1" title="Вправо" aria-label="Прокрутить вправо">▶</button></div>
+      <div class="tbl-wrap" style="max-height:calc(100vh - var(--topH,200px) - 48px)"><table id="empTable"></table></div>
     </div>
   </section>
 
@@ -905,7 +922,8 @@ function snapFact(s,L,i){ const a=s&&s.v[L]; return a&&a[2*i+1]!=null?a[2*i+1]:n
 function addDays(iso,k){ const [y,m,d]=iso.split('-').map(Number); const t=new Date(Date.UTC(y,m-1,d+k)); return t.toISOString().slice(0,10); }
 const isWeekday=iso=>{ const [y,m,d]=iso.split('-').map(Number); const w=new Date(Date.UTC(y,m-1,d)).getUTCDay(); return w>=1&&w<=5; };
 function lastWorkdays(n){ const out=[S.model.date]; let k=-1; while(out.length<n&&k>-31){ const d=addDays(S.model.date,k); if(isWeekday(d)) out.unshift(d); k--; } return out; }
-function dayCols(i){ const all=dynSnaps(i); return lastWorkdays(3).map(date=>{
+function lastUploadWorkdays(all,n){ return [...new Set(all.map(s=>s.date))].filter(isWeekday).sort().slice(-n); }
+function dayCols(i){ const all=dynSnaps(i); return lastUploadWorkdays(all,3).map(date=>{
   const sn=all.find(s=>s.date===date)||null; let prev=null; for(const s of all) if(s.date<date) prev=s; return {date,sn,prev}; }); }
 function lastInc(e,i){ const w=dayCols(i).filter(d=>d.sn); if(w.length<2) return null; const a=snapFact(w[w.length-1].sn,e.L,i), b=snapFact(w[0].sn,e.L,i); return a!=null&&b!=null?a-b:null; }
 const noDyn=(e,i)=>e.ind[i].plan>0&&lastInc(e,i)===0;
@@ -946,7 +964,10 @@ function renderEmps(){
   $('empCount').textContent=`Показано ${L.length} из ${filtered().length}`;
   $('empNote').innerHTML=`По каждому показателю: план, факт по последним выгрузкам (под цифрой — прирост с предыдущей выгрузки, <span class="nodyn">+0</span> — динамики нет), % выполнения на сейчас и под ним прогноз (${bucketLegend()}). Нажмите на строку — карточка сотрудника.`;
   const IS=S.focus.size?[...S.focus].map(Number).sort():[0,1,2,3];
-  const DS=IND.map((_,i)=>!isPer()&&dynSnaps(i).length?dayCols(i):[]);
+  const DS=IND.map((_,i)=>!isPer()&&!S.plainCols&&dynSnaps(i).length?dayCols(i):[]);
+  document.querySelectorAll('#colsSeg button').forEach(b=>b.classList.toggle('on',b.dataset.c===(S.plainCols?'plain':'dyn')));
+  $('colsSeg').style.display=isPer()?'none':'';
+  if(S.plainCols&&!isPer()) $('empNote').innerHTML=`По каждому показателю: план, факт на ${dShort(S.model.date)}, % выполнения на сейчас и под ним прогноз (${bucketLegend()}). Факты по дням — кнопка «Динамика 3 дня». Нажмите на строку — карточка сотрудника.`;
   if(isPer()) $('empNote').innerHTML=`<b>${esc(S.model.per.lbl)}</b>: план, факт и % выполнения за период (${bucketLegend()}). ${esc(S.model.per.note)} Нажмите на строку — карточка сотрудника.`;
   const hd=`<thead><tr><th class="sticky" rowspan="2">№</th>${sortHead('fio','Сотрудник','l sticky st1" rowspan="2')}${sortHead('reg','Регион','l" rowspan="2')}${sortHead('chan','Канал','l" rowspan="2')}${sortHead('fil','ОДТ / филиал','l" rowspan="2')}${sortHead('np','Город / н.п.','l" rowspan="2')}`+
     IS.map(i=>`<th class="grp" colspan="${2+Math.max(1,DS[i].length)}"><span class="swatch" style="background:${IND[i].color};margin-right:6px"></span>${IND[i].name}</th>`).join('')+
@@ -1035,7 +1056,7 @@ function renderDyn(){
   let t=`<thead><tr><th class="l">Выгрузка</th>`+IND.map(ind=>`<th class="grp" colspan="3">${ind.name}</th>`).join('')+`</tr><tr><th class="l"></th>`+IND.map(()=>`<th class="sep">Факт</th><th>%</th><th>Прирост</th>`).join('')+`</tr></thead><tbody>`;
   let dates=[...new Set(ser.flatMap(s=>s.pts.map(p=>p.date)))].sort();
   document.querySelectorAll('#dynRange button').forEach(b=>b.classList.toggle('on',b.dataset.r===(S.dynAll?'all':'3')));
-  if(!S.dynAll){ const w=lastWorkdays(3); dates=dates.filter(d=>w.includes(d)); }
+  if(!S.dynAll){ const w=dates.filter(isWeekday).slice(-3); dates=dates.filter(d=>w.includes(d)); }
   for(const d of dates){ t+=`<tr><td class="l">${dFmt(d)}${d===m.date?' <span class="muted">(текущая)</span>':''}</td>`;
     t+=ser.map(s=>{ const k=s.pts.findIndex(p=>p.date===d); if(k<0) return `<td class="sep muted">—</td><td class="muted">—</td><td class="muted">—</td>`;
       const p=s.pts[k]; let inc='—'; if(k>0){ const prev=snaps.find(x=>x.date===s.pts[k-1].date), now=snaps.find(x=>x.date===d); let v=0;
@@ -1144,7 +1165,7 @@ function setView(v){ if(!['svodka','sotrudniki','dinamika'].includes(v)) v='svod
   try{ if(location.hash!=='#'+v) history.replaceState(null,'','#'+v); }catch(e){}
   window.scrollTo(0,0); renderView(); }
 $('nav').addEventListener('click',e=>{ const b=e.target.closest('button[data-v]'); if(b) setView(b.dataset.v); });
-function renderView(){ if(!S.model) return; ensureModel(); if(S.view==='svodka'){ renderTiles(); renderRC(); renderDist(); renderNotes(); } else if(S.view==='sotrudniki') renderEmps(); else renderDyn(); if(S.card) renderCard(); }
+function renderView(){ if(!S.model) return; ensureModel(); requestAnimationFrame(fitEmpWrap); if(S.view==='svodka'){ renderTiles(); renderRC(); renderDist(); renderNotes(); } else if(S.view==='sotrudniki') renderEmps(); else renderDyn(); if(S.card) renderCard(); }
 renderDyn=withFull(renderDyn); renderCard=withFull(renderCard);
 function renderAll(){ ensureModel(); cmIndex(); renderHeader(); renderFilters(); renderView(); }
 
@@ -1155,6 +1176,27 @@ $('myName').addEventListener('input',e=>{ setMyName(e.target.value); e.target.cl
 $('focusSeg').addEventListener('click',e=>{const b=e.target.closest('button[data-f]'); if(!b) return;
   if(b.dataset.f==='') S.focus=new Set(); else { const i=+b.dataset.f; const n=new Set(S.focus); n.has(i)?n.delete(i):n.add(i); if(n.size===IND.length) n.clear(); S.focus=n; }
   renderFilters(); renderEmps();});
+$('colsSeg').addEventListener('click',e=>{const b=e.target.closest('button[data-c]'); if(!b) return; S.plainCols=b.dataset.c==='plain';
+  try{ localStorage.setItem('plainCols',S.plainCols?'1':''); }catch(_){} renderEmps();});
+try{ S.plainCols=localStorage.getItem('plainCols')==='1'; }catch(_){ S.plainCols=false; }
+// верхняя полоса прокрутки + кнопки ◀ ▶, синхронно с таблицей
+function hnavInit(nav){ const wrap=$(nav.dataset.for).parentElement, bar=nav.querySelector('.hbar'), inner=bar.firstElementChild;
+  const sync=()=>{ const t=$(nav.dataset.for); inner.style.width=t.scrollWidth+'px'; const was=nav.hidden; nav.hidden=t.scrollWidth<=wrap.clientWidth+2; bar.scrollLeft=wrap.scrollLeft; if(was!==nav.hidden&&nav.dataset.for==='empTable') fitEmpWrap(); };
+  let src=null, rel=0;   // кто сейчас ведёт прокрутку — другой только повторяет
+  const lead=w=>{ src=w; cancelAnimationFrame(rel); rel=requestAnimationFrame(()=>requestAnimationFrame(()=>{ src=null; })); };
+  bar.addEventListener('scroll',()=>{ if(src==='wrap') return; lead('bar'); wrap.scrollLeft=bar.scrollLeft; },{passive:true});
+  wrap.addEventListener('scroll',()=>{ if(src==='bar') return; lead('wrap'); bar.scrollLeft=wrap.scrollLeft; },{passive:true});
+  nav.addEventListener('click',e=>{ const b=e.target.closest('[data-dx]'); if(b) wrap.scrollBy({left:+b.dataset.dx*Math.max(300,wrap.clientWidth*0.6)}); });
+  if(window.ResizeObserver){ const ro=new ResizeObserver(sync); ro.observe(wrap); ro.observe($(nav.dataset.for)); } else window.addEventListener('resize',sync);
+  sync(); }
+document.querySelectorAll('.hnav[data-for]').forEach(hnavInit);
+// высота закреплённой шапки страницы — чтобы таблица целиком (с нижней полосой) помещалась под ней на экране
+// таблица сотрудников ровно по экрану: при прокрутке страницы вниз видны и заголовки, и нижняя полоса
+function fitEmpWrap(){ const top=document.querySelector('.topbar'), w=$('empTable').parentElement, nav=document.querySelector('.hnav[data-for=empTable]');
+  if(!top||!w.offsetParent) return; const r=w.getBoundingClientRect(); const below=document.documentElement.scrollHeight-(r.bottom+window.scrollY);
+  const h=window.innerHeight-top.offsetHeight-($('empTable').scrollWidth>w.clientWidth+2?(nav&&!nav.hidden?nav.offsetHeight:35)+6:0)-Math.max(0,below)-4; w.style.maxHeight=Math.max(320,Math.round(h))+'px'; }
+(()=>{ const top=document.querySelector('.topbar'); if(!top) return; const set=()=>{ document.documentElement.style.setProperty('--topH',top.offsetHeight+'px'); fitEmpWrap(); };
+  set(); if(window.ResizeObserver) new ResizeObserver(set).observe(top); window.addEventListener('resize',set); })();
 $('dynRange').addEventListener('click',e=>{const b=e.target.closest('button[data-r]'); if(!b) return; S.dynAll=b.dataset.r==='all'; renderView();});
 $('distBy').addEventListener('click',e=>{const b=e.target.closest('button'); if(!b) return; S.distBy=b.dataset.by; renderDist();});
 $('dist').addEventListener('click',e=>{const s=e.target.closest('.dseg'); if(!s) return;
