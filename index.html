@@ -468,7 +468,9 @@ function sheetToVol(rows){
 /* employees of the latest month, their 3 previous full months and current month */
 function buildModel(tg,vol,date,fallback){
   const periods=new Set(); (tg||[]).forEach(r=>periods.add(r[0])); (vol||[]).forEach(r=>periods.add(r[0]));
-  const cur=Math.max(...periods); const m3=[prevP(prevP(prevP(cur))),prevP(prevP(cur)),prevP(cur)];
+  // текущий месяц — последний, где уже есть план: в начале месяца Qlik отдаёт новый месяц с нулевыми планами, его пропускаем
+  const planned=new Set(); (tg||[]).forEach(r=>{ if(r[6]>0) planned.add(r[0]); }); (vol||[]).forEach(r=>{ if(r[7]>0||r[9]>0||r[11]>0) planned.add(r[0]); });
+  const cur=Math.max(...(planned.size?planned:periods)); const m3=[prevP(prevP(prevP(cur))),prevP(prevP(cur)),prevP(cur)];
   const m6=[prevP(prevP(m3[0])),prevP(m3[0]),...m3,cur];
   const want=new Set(m6); const E=new Map();
   const get=(L)=>{L=String(L).trim().toUpperCase(); let e=E.get(L); if(!e){e={L,fio:'',reg:null,chan:null,fil:'',np:'',m:{}}; E.set(L,e);} return e;};
